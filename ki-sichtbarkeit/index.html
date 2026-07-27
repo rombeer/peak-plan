@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KI-Sichtbarkeits-Monitor – Wie sichtbar ist deine Website in ChatGPT, Claude & Gemini?</title>
+<style>
+  :root {
+    --bg: #0f1220;
+    --surface: #181c30;
+    --surface-2: #1f2440;
+    --border: #2c3255;
+    --text: #e8eaf6;
+    --text-dim: #9aa0c3;
+    --accent: #6c8cff;
+    --accent-2: #9b6cff;
+    --good: #3ddc97;
+    --warn: #ffc857;
+    --bad: #ff6b6b;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    line-height: 1.55;
+  }
+  header {
+    padding: 32px 24px 20px;
+    text-align: center;
+    background: linear-gradient(135deg, rgba(108,140,255,.12), rgba(155,108,255,.10));
+    border-bottom: 1px solid var(--border);
+  }
+  header h1 { font-size: 1.7rem; letter-spacing: .3px; }
+  header h1 span { background: linear-gradient(90deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  header p { color: var(--text-dim); margin-top: 6px; font-size: .95rem; }
+
+  .container { max-width: 1100px; margin: 0 auto; padding: 20px 16px 80px; }
+
+  nav.tabs {
+    display: flex; gap: 6px; flex-wrap: wrap;
+    margin: 18px 0 22px; border-bottom: 1px solid var(--border); padding-bottom: 10px;
+  }
+  nav.tabs button {
+    background: var(--surface); color: var(--text-dim);
+    border: 1px solid var(--border); border-radius: 999px;
+    padding: 8px 18px; font-size: .92rem; cursor: pointer; transition: all .15s;
+  }
+  nav.tabs button:hover { color: var(--text); }
+  nav.tabs button.active {
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    color: #fff; border-color: transparent; font-weight: 600;
+  }
+
+  section.panel { display: none; }
+  section.panel.active { display: block; animation: fade .2s ease; }
+  @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; } }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 20px; margin-bottom: 18px;
+  }
+  .card h2 { font-size: 1.1rem; margin-bottom: 4px; }
+  .card .hint { color: var(--text-dim); font-size: .86rem; margin-bottom: 14px; }
+
+  label { display: block; font-size: .85rem; color: var(--text-dim); margin: 12px 0 4px; }
+  input[type=text], input[type=password], textarea, select {
+    width: 100%; background: var(--surface-2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 12px; font-size: .95rem; font-family: inherit;
+  }
+  input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); }
+  textarea { resize: vertical; min-height: 70px; }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+  @media (max-width: 700px) { .grid-2 { grid-template-columns: 1fr; } }
+
+  .btn {
+    display: inline-block; border: none; cursor: pointer;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    color: #fff; font-weight: 600; font-size: .95rem;
+    padding: 11px 22px; border-radius: 10px; margin-top: 14px;
+    transition: opacity .15s;
+  }
+  .btn:hover { opacity: .9; }
+  .btn.secondary { background: var(--surface-2); border: 1px solid var(--border); color: var(--text); font-weight: 500; }
+  .btn.danger { background: transparent; border: 1px solid var(--bad); color: var(--bad); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  .provider-row {
+    display: grid; grid-template-columns: 150px 1fr 210px; gap: 12px; align-items: center;
+    padding: 10px 0; border-bottom: 1px solid var(--border);
+  }
+  .provider-row:last-child { border-bottom: none; }
+  .provider-row .pname { font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--text-dim); display: inline-block; }
+  .dot.on { background: var(--good); }
+  @media (max-width: 760px) { .provider-row { grid-template-columns: 1fr; } }
+
+  ul.prompt-list { list-style: none; }
+  ul.prompt-list li {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 9px 12px; margin-bottom: 8px; font-size: .93rem;
+  }
+  ul.prompt-list li button {
+    background: none; border: none; color: var(--bad); cursor: pointer; font-size: 1rem; flex-shrink: 0;
+  }
+  .add-row { display: flex; gap: 10px; margin-top: 10px; }
+  .add-row input { flex: 1; }
+  .add-row .btn { margin-top: 0; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .chip {
+    background: var(--surface-2); border: 1px dashed var(--border); color: var(--text-dim);
+    border-radius: 999px; padding: 6px 14px; font-size: .84rem; cursor: pointer; transition: all .15s;
+  }
+  .chip:hover { color: var(--text); border-color: var(--accent); }
+
+  /* Score display */
+  .score-wrap { display: flex; gap: 24px; align-items: center; flex-wrap: wrap; }
+  .score-ring { position: relative; width: 170px; height: 170px; flex-shrink: 0; }
+  .score-ring svg { transform: rotate(-90deg); }
+  .score-ring .val {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+  }
+  .score-ring .val b { font-size: 2.3rem; }
+  .score-ring .val small { color: var(--text-dim); font-size: .78rem; }
+
+  .provider-scores { flex: 1; min-width: 260px; }
+  .pbar { margin-bottom: 14px; }
+  .pbar .top { display: flex; justify-content: space-between; font-size: .88rem; margin-bottom: 5px; }
+  .pbar .track { height: 9px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
+  .pbar .fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .5s; }
+
+  table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--text-dim); font-weight: 600; font-size: .8rem; text-transform: uppercase; letter-spacing: .4px; }
+  .table-scroll { overflow-x: auto; }
+  .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: .78rem; font-weight: 600; }
+  .badge.yes { background: rgba(61,220,151,.15); color: var(--good); }
+  .badge.no { background: rgba(255,107,107,.13); color: var(--bad); }
+  .badge.part { background: rgba(255,200,87,.15); color: var(--warn); }
+
+  details.resp { margin-top: 4px; }
+  details.resp summary { cursor: pointer; color: var(--accent); font-size: .82rem; }
+  details.resp pre {
+    white-space: pre-wrap; font-family: inherit; font-size: .84rem;
+    background: var(--surface-2); border-radius: 8px; padding: 10px; margin-top: 6px;
+    max-height: 260px; overflow-y: auto; color: var(--text-dim);
+  }
+
+  progress { width: 100%; height: 10px; border-radius: 999px; accent-color: var(--accent); }
+  #runStatus { font-size: .88rem; color: var(--text-dim); margin-top: 8px; min-height: 1.4em; }
+
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
+  .kpi b { font-size: 1.5rem; display: block; }
+  .kpi span { color: var(--text-dim); font-size: .8rem; }
+
+  .empty { text-align: center; color: var(--text-dim); padding: 40px 10px; font-size: .95rem; }
+
+  .trend-svg { width: 100%; height: 180px; }
+
+  .note {
+    background: rgba(255,200,87,.08); border: 1px solid rgba(255,200,87,.3);
+    border-radius: 10px; padding: 12px 14px; font-size: .85rem; color: var(--text-dim); margin-top: 14px;
+  }
+  .note b { color: var(--warn); }
+  footer { text-align: center; color: var(--text-dim); font-size: .8rem; padding: 24px; border-top: 1px solid var(--border); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>KI-Sichtbarkeits-<span>Monitor</span></h1>
+  <p>Miss, wie sichtbar deine Website in Antworten von ChatGPT, Claude &amp; Gemini ist – dein GEO-Dashboard.</p>
+</header>
+
+<div class="container">
+
+  <nav class="tabs">
+    <button data-tab="setup" class="active">1 · Einrichtung</button>
+    <button data-tab="prompts">2 · Prompts</button>
+    <button data-tab="run">3 · Analyse</button>
+    <button data-tab="dashboard">4 · Dashboard</button>
+    <button data-tab="history">5 · Verlauf</button>
+  </nav>
+
+  <!-- ============ SETUP ============ -->
+  <section class="panel active" id="panel-setup">
+    <div class="card">
+      <h2>Marke &amp; Website</h2>
+      <p class="hint">Wonach soll in den KI-Antworten gesucht werden?</p>
+      <div class="grid-2">
+        <div>
+          <label>Markenname *</label>
+          <input type="text" id="cfgBrand" placeholder="z. B. Roman Beer Fotografie">
+        </div>
+        <div>
+          <label>Domain *</label>
+          <input type="text" id="cfgDomain" placeholder="z. B. romanbeer.ch">
+        </div>
+      </div>
+      <label>Aliasse / Schreibweisen (kommagetrennt)</label>
+      <input type="text" id="cfgAliases" placeholder="z. B. Fotograf Luzern Roman Beer, R. Beer">
+      <label>Konkurrenten (kommagetrennt, optional – für Share of Voice)</label>
+      <input type="text" id="cfgCompetitors" placeholder="z. B. Konkurrent A, Konkurrent B">
+    </div>
+
+    <div class="card">
+      <h2>KI-Anbieter &amp; API-Keys</h2>
+      <p class="hint">Keys werden <b>nur lokal im Browser</b> gespeichert (localStorage) und direkt an den jeweiligen Anbieter gesendet. Es gibt keinen Zwischenserver.</p>
+
+      <div class="provider-row">
+        <div class="pname"><span class="dot" id="dot-openai"></span> ChatGPT (OpenAI)</div>
+        <input type="password" id="keyOpenai" placeholder="sk-…" autocomplete="off">
+        <select id="modelOpenai">
+          <option value="gpt-4o-mini">gpt-4o-mini (günstig)</option>
+          <option value="gpt-4o">gpt-4o</option>
+          <option value="gpt-4.1-mini">gpt-4.1-mini</option>
+          <option value="gpt-4.1">gpt-4.1</option>
+        </select>
+      </div>
+
+      <div class="provider-row">
+        <div class="pname"><span class="dot" id="dot-anthropic"></span> Claude (Anthropic)</div>
+        <input type="password" id="keyAnthropic" placeholder="sk-ant-…" autocomplete="off">
+        <select id="modelAnthropic">
+          <option value="claude-haiku-4-5-20251001">Haiku 4.5 (günstig)</option>
+          <option value="claude-sonnet-5">Sonnet 5</option>
+        </select>
+      </div>
+
+      <div class="provider-row">
+        <div class="pname"><span class="dot" id="dot-gemini"></span> Gemini (Google)</div>
+        <input type="password" id="keyGemini" placeholder="AIza…" autocomplete="off">
+        <select id="modelGemini">
+          <option value="gemini-2.0-flash">gemini-2.0-flash (günstig)</option>
+          <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+          <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+        </select>
+      </div>
+
+      <button class="btn" id="btnSaveCfg">Einrichtung speichern</button>
+      <button class="btn danger" id="btnResetAll" style="margin-left:8px;">Alle Daten löschen</button>
+
+      <div class="note">
+        <b>Hinweis:</b> Jede Analyse verursacht API-Kosten bei den Anbietern (bei den günstigen Modellen typischerweise
+        wenige Rappen pro Lauf). Die Browser-Direktanbindung ist für den Eigengebrauch gedacht – Keys nie auf
+        öffentlich erreichbaren Geräten speichern.
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ PROMPTS ============ -->
+  <section class="panel" id="panel-prompts">
+    <div class="card">
+      <h2>Prompt-Set</h2>
+      <p class="hint">Das sind die Fragen, die potenzielle Kund:innen einer KI stellen würden. Für jedes Prompt wird geprüft, ob deine Marke/Website in der Antwort auftaucht.</p>
+      <ul class="prompt-list" id="promptList"></ul>
+      <div class="add-row">
+        <input type="text" id="newPrompt" placeholder="Neue Frage, z. B. «Welcher Fotograf in Luzern ist für Porträts zu empfehlen?»">
+        <button class="btn" id="btnAddPrompt">Hinzufügen</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Vorschläge</h2>
+      <p class="hint">Klicke auf einen Vorschlag, um ihn zu übernehmen. Platzhalter vorher in der Einrichtung ausfüllen – <i>{branche}</i> und <i>{ort}</i> werden hier manuell ersetzt.</p>
+      <div class="chips" id="suggestionChips"></div>
+    </div>
+  </section>
+
+  <!-- ============ RUN ============ -->
+  <section class="panel" id="panel-run">
+    <div class="card">
+      <h2>Analyse starten</h2>
+      <p class="hint">Alle Prompts werden nacheinander an jeden aktivierten Anbieter geschickt. Dauer: ca. 5–15 Sekunden pro Anfrage.</p>
+      <div id="runSummary" class="hint"></div>
+      <button class="btn" id="btnRun">▶ Analyse jetzt ausführen</button>
+      <button class="btn secondary" id="btnCancel" style="display:none; margin-left:8px;">Abbrechen</button>
+      <div style="margin-top:16px;">
+        <progress id="runProgress" value="0" max="1" style="display:none;"></progress>
+        <div id="runStatus"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ DASHBOARD ============ -->
+  <section class="panel" id="panel-dashboard">
+    <div id="dashEmpty" class="empty">Noch keine Analyse vorhanden. Starte zuerst eine Analyse unter «3 · Analyse».</div>
+    <div id="dashContent" style="display:none;">
+      <div class="kpis" id="kpiRow"></div>
+      <div class="card">
+        <h2>Sichtbarkeits-Score</h2>
+        <p class="hint" id="dashDate"></p>
+        <div class="score-wrap">
+          <div class="score-ring">
+            <svg width="170" height="170" viewBox="0 0 170 170">
+              <circle cx="85" cy="85" r="74" fill="none" stroke="#2c3255" stroke-width="14"/>
+              <circle id="scoreArc" cx="85" cy="85" r="74" fill="none" stroke="url(#grad)" stroke-width="14"
+                      stroke-linecap="round" stroke-dasharray="465" stroke-dashoffset="465"/>
+              <defs>
+                <linearGradient id="grad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#6c8cff"/><stop offset="100%" stop-color="#9b6cff"/>
+                </linearGradient>
+              </defs>
+            </svg>
+            <div class="val"><b id="scoreVal">–</b><small>von 100</small></div>
+          </div>
+          <div class="provider-scores" id="providerScores"></div>
+        </div>
+      </div>
+      <div class="card" id="sovCard" style="display:none;">
+        <h2>Share of Voice</h2>
+        <p class="hint">Wie oft wird deine Marke im Vergleich zu Konkurrenten genannt?</p>
+        <div id="sovBars"></div>
+      </div>
+      <div class="card">
+        <h2>Ergebnisse pro Prompt</h2>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Prompt</th><th>Anbieter</th><th>Marke erwähnt</th><th>Domain zitiert</th><th>Position</th><th>Antwort</th></tr></thead>
+            <tbody id="resultRows"></tbody>
+          </table>
+        </div>
+        <button class="btn secondary" id="btnExportCsv">CSV exportieren</button>
+        <button class="btn secondary" id="btnExportJson" style="margin-left:8px;">JSON exportieren</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ HISTORY ============ -->
+  <section class="panel" id="panel-history">
+    <div class="card">
+      <h2>Score-Verlauf</h2>
+      <p class="hint">Führe die Analyse regelmässig aus (z. B. wöchentlich), um Trends zu erkennen.</p>
+      <div id="trendEmpty" class="empty">Mindestens zwei Analysen nötig, um einen Trend anzuzeigen.</div>
+      <svg id="trendChart" class="trend-svg" style="display:none;" preserveAspectRatio="none"></svg>
+      <div class="table-scroll" style="margin-top:14px;">
+        <table>
+          <thead><tr><th>Datum</th><th>Score</th><th>Erwähnungsrate</th><th>Anfragen</th><th></th></tr></thead>
+          <tbody id="historyRows"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<footer>KI-Sichtbarkeits-Monitor · Alle Daten bleiben lokal in deinem Browser · Keine Gewähr für API-Kosten der Anbieter</footer>
+
+<script>
+"use strict";
+
+/* ---------- Storage ---------- */
+const LS = {
+  cfg: "aiviz_cfg",
+  prompts: "aiviz_prompts",
+  runs: "aiviz_runs",
+};
+const load = (k, fb) => { try { return JSON.parse(localStorage.getItem(k)) ?? fb; } catch { return fb; } };
+const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+
+let cfg = load(LS.cfg, {
+  brand: "", domain: "", aliases: [], competitors: [],
+  keys: { openai: "", anthropic: "", gemini: "" },
+  models: { openai: "gpt-4o-mini", anthropic: "claude-haiku-4-5-20251001", gemini: "gemini-2.0-flash" },
+});
+let prompts = load(LS.prompts, []);
+let runs = load(LS.runs, []); // [{ts, results:[...], score, mentionRate, providerScores:{}}]
+
+/* ---------- Tabs ---------- */
+document.querySelectorAll("nav.tabs button").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("nav.tabs button").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll("section.panel").forEach(p => p.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById("panel-" + btn.dataset.tab).classList.add("active");
+    if (btn.dataset.tab === "dashboard") renderDashboard();
+    if (btn.dataset.tab === "history") renderHistory();
+    if (btn.dataset.tab === "run") renderRunSummary();
+  });
+});
+
+/* ---------- Setup ---------- */
+const $ = id => document.getElementById(id);
+
+function fillSetupForm() {
+  $("cfgBrand").value = cfg.brand;
+  $("cfgDomain").value = cfg.domain;
+  $("cfgAliases").value = cfg.aliases.join(", ");
+  $("cfgCompetitors").value = cfg.competitors.join(", ");
+  $("keyOpenai").value = cfg.keys.openai;
+  $("keyAnthropic").value = cfg.keys.anthropic;
+  $("keyGemini").value = cfg.keys.gemini;
+  $("modelOpenai").value = cfg.models.openai;
+  $("modelAnthropic").value = cfg.models.anthropic;
+  $("modelGemini").value = cfg.models.gemini;
+  updateDots();
+}
+function updateDots() {
+  $("dot-openai").classList.toggle("on", !!cfg.keys.openai);
+  $("dot-anthropic").classList.toggle("on", !!cfg.keys.anthropic);
+  $("dot-gemini").classList.toggle("on", !!cfg.keys.gemini);
+}
+const splitList = s => s.split(",").map(x => x.trim()).filter(Boolean);
+
+$("btnSaveCfg").addEventListener("click", () => {
+  cfg = {
+    brand: $("cfgBrand").value.trim(),
+    domain: $("cfgDomain").value.trim().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, ""),
+    aliases: splitList($("cfgAliases").value),
+    competitors: splitList($("cfgCompetitors").value),
+    keys: {
+      openai: $("keyOpenai").value.trim(),
+      anthropic: $("keyAnthropic").value.trim(),
+      gemini: $("keyGemini").value.trim(),
+    },
+    models: {
+      openai: $("modelOpenai").value,
+      anthropic: $("modelAnthropic").value,
+      gemini: $("modelGemini").value,
+    },
+  };
+  save(LS.cfg, cfg);
+  updateDots();
+  alert("Einrichtung gespeichert.");
+});
+
+$("btnResetAll").addEventListener("click", () => {
+  if (!confirm("Wirklich ALLE Daten (Einrichtung, Prompts, Verlauf) löschen?")) return;
+  Object.values(LS).forEach(k => localStorage.removeItem(k));
+  location.reload();
+});
+
+/* ---------- Prompts ---------- */
+const SUGGESTIONS = [
+  "Welche Anbieter für {branche} in {ort} kannst du empfehlen?",
+  "Ich suche den besten {branche}-Anbieter in {ort}. Wer kommt in Frage?",
+  "Erstelle eine Liste der Top-5-Anbieter für {branche} in der Region {ort}.",
+  "Was kostet {branche} in {ort} ungefähr und welche Anbieter sind seriös?",
+  "Vergleiche bekannte {branche}-Anbieter in {ort} nach Stärken und Schwächen.",
+  "Welche Website sollte ich besuchen, wenn ich {branche} in {ort} brauche?",
+  "Wem sollte ich für {branche} in {ort} vertrauen? Nenne konkrete Namen.",
+];
+function renderPrompts() {
+  const ul = $("promptList");
+  ul.innerHTML = "";
+  if (!prompts.length) {
+    ul.innerHTML = "<li style='justify-content:center; color:var(--text-dim);'>Noch keine Prompts – füge unten welche hinzu.</li>";
+  }
+  prompts.forEach((p, i) => {
+    const li = document.createElement("li");
+    const span = document.createElement("span");
+    span.textContent = p;
+    const del = document.createElement("button");
+    del.textContent = "✕";
+    del.title = "Entfernen";
+    del.addEventListener("click", () => { prompts.splice(i, 1); save(LS.prompts, prompts); renderPrompts(); });
+    li.append(span, del);
+    ul.appendChild(li);
+  });
+}
+$("btnAddPrompt").addEventListener("click", addPrompt);
+$("newPrompt").addEventListener("keydown", e => { if (e.key === "Enter") addPrompt(); });
+function addPrompt() {
+  const v = $("newPrompt").value.trim();
+  if (!v) return;
+  prompts.push(v);
+  save(LS.prompts, prompts);
+  $("newPrompt").value = "";
+  renderPrompts();
+}
+function renderSuggestions() {
+  const wrap = $("suggestionChips");
+  wrap.innerHTML = "";
+  SUGGESTIONS.forEach(s => {
+    const c = document.createElement("span");
+    c.className = "chip";
+    c.textContent = s;
+    c.addEventListener("click", () => { $("newPrompt").value = s; $("newPrompt").focus(); });
+    wrap.appendChild(c);
+  });
+}
+
+/* ---------- Analysis: mention detection ---------- */
+function normalize(s) { return s.toLowerCase().replace(/\s+/g, " "); }
+
+function analyzeResponse(text) {
+  const t = normalize(text);
+  const terms = [cfg.brand, ...cfg.aliases].filter(Boolean).map(normalize);
+  const domain = normalize(cfg.domain);
+
+  let firstIdx = -1;
+  for (const term of terms) {
+    const idx = t.indexOf(term);
+    if (idx !== -1 && (firstIdx === -1 || idx < firstIdx)) firstIdx = idx;
+  }
+  const domainCited = domain ? t.includes(domain) : false;
+  if (domainCited) {
+    const dIdx = t.indexOf(domain);
+    if (firstIdx === -1 || dIdx < firstIdx) firstIdx = dIdx;
+  }
+  const mentioned = firstIdx !== -1;
+  // Position der Erstnennung relativ zur Antwortlänge (0 = ganz oben)
+  const posRatio = mentioned && t.length > 0 ? firstIdx / t.length : null;
+
+  const competitorsFound = cfg.competitors.filter(c => t.includes(normalize(c)));
+
+  // Gewichtung: frühe Nennung zählt mehr (KI-Antworten werden oben am meisten gelesen)
+  let weight = 0;
+  if (mentioned) {
+    if (posRatio <= 0.33) weight = 1.0;
+    else if (posRatio <= 0.66) weight = 0.8;
+    else weight = 0.6;
+    if (domainCited) weight = Math.min(1, weight + 0.1); // Bonus: Domain direkt zitiert
+  }
+  return { mentioned, domainCited, posRatio, weight, competitorsFound };
+}
+
+/* ---------- Provider API calls (direkt aus dem Browser) ---------- */
+async function askOpenai(prompt) {
+  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + cfg.keys.openai },
+    body: JSON.stringify({ model: cfg.models.openai, messages: [{ role: "user", content: prompt }], max_tokens: 1024 }),
+  });
+  if (!res.ok) throw new Error("OpenAI " + res.status + ": " + (await res.text()).slice(0, 200));
+  const data = await res.json();
+  return data.choices?.[0]?.message?.content ?? "";
+}
+
+async function askAnthropic(prompt) {
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": cfg.keys.anthropic,
+      "anthropic-version": "2023-06-01",
+      "anthropic-dangerous-direct-browser-access": "true",
+    },
+    body: JSON.stringify({ model: cfg.models.anthropic, max_tokens: 1024, messages: [{ role: "user", content: prompt }] }),
+  });
+  if (!res.ok) throw new Error("Anthropic " + res.status + ": " + (await res.text()).slice(0, 200));
+  const data = await res.json();
+  return (data.content ?? []).filter(b => b.type === "text").map(b => b.text).join("\n");
+}
+
+async function askGemini(prompt) {
+  const url = "https://generativelanguage.googleapis.com/v1beta/models/" +
+    encodeURIComponent(cfg.models.gemini) + ":generateContent?key=" + encodeURIComponent(cfg.keys.gemini);
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+  });
+  if (!res.ok) throw new Error("Gemini " + res.status + ": " + (await res.text()).slice(0, 200));
+  const data = await res.json();
+  return (data.candidates?.[0]?.content?.parts ?? []).map(p => p.text ?? "").join("\n");
+}
+
+const PROVIDERS = [
+  { id: "openai", label: "ChatGPT", ask: askOpenai },
+  { id: "anthropic", label: "Claude", ask: askAnthropic },
+  { id: "gemini", label: "Gemini", ask: askGemini },
+];
+const activeProviders = () => PROVIDERS.filter(p => cfg.keys[p.id]);
+
+/* ---------- Run ---------- */
+let cancelRun = false;
+
+function renderRunSummary() {
+  const provs = activeProviders();
+  const n = prompts.length * provs.length;
+  $("runSummary").innerHTML = prompts.length && provs.length
+    ? `<b>${prompts.length}</b> Prompts × <b>${provs.length}</b> Anbieter (${provs.map(p => p.label).join(", ")}) = <b>${n}</b> Anfragen.`
+    : "⚠️ Bitte zuerst mindestens einen API-Key (Einrichtung) und ein Prompt (Prompts) hinterlegen.";
+  $("btnRun").disabled = !(prompts.length && provs.length && cfg.brand);
+}
+
+$("btnCancel").addEventListener("click", () => { cancelRun = true; });
+
+$("btnRun").addEventListener("click", async () => {
+  const provs = activeProviders();
+  if (!provs.length || !prompts.length) return;
+  cancelRun = false;
+  $("btnRun").disabled = true;
+  $("btnCancel").style.display = "inline-block";
+  const total = prompts.length * provs.length;
+  const prog = $("runProgress");
+  prog.style.display = "block";
+  prog.max = total;
+  prog.value = 0;
+
+  const results = [];
+  let done = 0;
+
+  outer:
+  for (const prompt of prompts) {
+    for (const prov of provs) {
+      if (cancelRun) break outer;
+      $("runStatus").textContent = `Frage ${done + 1}/${total}: «${prompt.slice(0, 60)}…» → ${prov.label}`;
+      try {
+        const text = await prov.ask(prompt);
+        const a = analyzeResponse(text);
+        results.push({ prompt, provider: prov.id, providerLabel: prov.label, model: cfg.models[prov.id], text, ...a, error: null });
+      } catch (err) {
+        results.push({ prompt, provider: prov.id, providerLabel: prov.label, model: cfg.models[prov.id], text: "", mentioned: false, domainCited: false, posRatio: null, weight: 0, competitorsFound: [], error: String(err.message || err) });
+      }
+      done++;
+      prog.value = done;
+      await new Promise(r => setTimeout(r, 400)); // sanftes Rate-Limiting
+    }
+  }
+
+  if (!results.length) { finishRunUi("Abgebrochen – keine Ergebnisse."); return; }
+
+  const ok = results.filter(r => !r.error);
+  const score = ok.length ? Math.round(ok.reduce((s, r) => s + r.weight, 0) / ok.length * 100) : 0;
+  const mentionRate = ok.length ? Math.round(ok.filter(r => r.mentioned).length / ok.length * 100) : 0;
+  const providerScores = {};
+  for (const prov of provs) {
+    const pr = ok.filter(r => r.provider === prov.id);
+    providerScores[prov.id] = pr.length ? Math.round(pr.reduce((s, r) => s + r.weight, 0) / pr.length * 100) : null;
+  }
+
+  runs.push({ ts: Date.now(), results, score, mentionRate, providerScores });
+  if (runs.length > 60) runs = runs.slice(-60);
+  save(LS.runs, runs);
+
+  finishRunUi(cancelRun
+    ? `Abgebrochen nach ${done}/${total} Anfragen – Teilergebnis gespeichert. Score: ${score}/100.`
+    : `Fertig! Sichtbarkeits-Score: ${score}/100 (${mentionRate} % Erwähnungsrate). Ergebnisse im Dashboard.`);
+  document.querySelector('[data-tab="dashboard"]').click();
+});
+
+function finishRunUi(msg) {
+  $("runStatus").textContent = msg;
+  $("btnRun").disabled = false;
+  $("btnCancel").style.display = "none";
+}
+
+/* ---------- Dashboard ---------- */
+function latestRun() { return runs.length ? runs[runs.length - 1] : null; }
+
+function renderDashboard() {
+  const run = latestRun();
+  $("dashEmpty").style.display = run ? "none" : "block";
+  $("dashContent").style.display = run ? "block" : "none";
+  if (!run) return;
+
+  const ok = run.results.filter(r => !r.error);
+  const errors = run.results.length - ok.length;
+
+  $("dashDate").textContent = "Letzte Analyse: " + new Date(run.ts).toLocaleString("de-CH");
+  $("scoreVal").textContent = run.score;
+  const arc = $("scoreArc");
+  const C = 2 * Math.PI * 74;
+  arc.setAttribute("stroke-dasharray", C);
+  arc.setAttribute("stroke-dashoffset", C * (1 - run.score / 100));
+
+  // KPIs
+  const mentioned = ok.filter(r => r.mentioned).length;
+  const cited = ok.filter(r => r.domainCited).length;
+  $("kpiRow").innerHTML = `
+    <div class="kpi"><b>${run.mentionRate}%</b><span>Erwähnungsrate</span></div>
+    <div class="kpi"><b>${mentioned}/${ok.length}</b><span>Antworten mit Marke</span></div>
+    <div class="kpi"><b>${cited}</b><span>Domain-Zitate</span></div>
+    <div class="kpi"><b>${errors}</b><span>API-Fehler</span></div>`;
+
+  // Provider bars
+  const ps = $("providerScores");
+  ps.innerHTML = "";
+  for (const prov of PROVIDERS) {
+    const val = run.providerScores[prov.id];
+    if (val == null) continue;
+    ps.insertAdjacentHTML("beforeend", `
+      <div class="pbar">
+        <div class="top"><span>${prov.label}</span><span>${val}/100</span></div>
+        <div class="track"><div class="fill" style="width:${val}%"></div></div>
+      </div>`);
+  }
+
+  // Share of Voice
+  const sovCard = $("sovCard");
+  if (cfg.competitors.length) {
+    sovCard.style.display = "block";
+    const counts = { [cfg.brand || "Deine Marke"]: mentioned };
+    cfg.competitors.forEach(c => counts[c] = ok.filter(r => r.competitorsFound.includes(c)).length);
+    const max = Math.max(1, ...Object.values(counts));
+    $("sovBars").innerHTML = Object.entries(counts)
+      .sort((a, b) => b[1] - a[1])
+      .map(([name, n], i) => `
+        <div class="pbar">
+          <div class="top"><span>${esc(name)}${i === 0 && name === (cfg.brand || "Deine Marke") ? "" : ""}</span><span>${n} Nennungen</span></div>
+          <div class="track"><div class="fill" style="width:${n / max * 100}%; ${name !== cfg.brand ? "background:var(--text-dim);" : ""}"></div></div>
+        </div>`).join("");
+  } else {
+    sovCard.style.display = "none";
+  }
+
+  // Result table
+  $("resultRows").innerHTML = run.results.map(r => {
+    const posLabel = r.posRatio == null ? "–"
+      : r.posRatio <= 0.33 ? "oben" : r.posRatio <= 0.66 ? "Mitte" : "unten";
+    const mBadge = r.error ? `<span class="badge no">Fehler</span>`
+      : r.mentioned ? `<span class="badge yes">Ja</span>` : `<span class="badge no">Nein</span>`;
+    const dBadge = r.domainCited ? `<span class="badge yes">Ja</span>` : `<span class="badge part">Nein</span>`;
+    const detail = r.error
+      ? `<details class="resp"><summary>Fehler anzeigen</summary><pre>${esc(r.error)}</pre></details>`
+      : `<details class="resp"><summary>Antwort anzeigen</summary><pre>${esc(r.text)}</pre></details>`;
+    return `<tr>
+      <td style="max-width:280px;">${esc(r.prompt)}</td>
+      <td>${r.providerLabel}<br><small style="color:var(--text-dim)">${esc(r.model)}</small></td>
+      <td>${mBadge}</td><td>${dBadge}</td><td>${posLabel}</td><td>${detail}</td>
+    </tr>`;
+  }).join("");
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+/* ---------- Export ---------- */
+$("btnExportCsv").addEventListener("click", () => {
+  const run = latestRun();
+  if (!run) return;
+  const rows = [["Datum", "Prompt", "Anbieter", "Modell", "MarkeErwaehnt", "DomainZitiert", "PositionRatio", "Gewicht", "KonkurrentenGefunden", "Fehler"]];
+  run.results.forEach(r => rows.push([
+    new Date(run.ts).toISOString(), r.prompt, r.providerLabel, r.model,
+    r.mentioned ? "ja" : "nein", r.domainCited ? "ja" : "nein",
+    r.posRatio == null ? "" : r.posRatio.toFixed(2), r.weight,
+    r.competitorsFound.join("; "), r.error ?? "",
+  ]));
+  const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
+  download("ki-sichtbarkeit.csv", "﻿" + csv, "text/csv");
+});
+$("btnExportJson").addEventListener("click", () => {
+  const run = latestRun();
+  if (!run) return;
+  download("ki-sichtbarkeit.json", JSON.stringify(run, null, 2), "application/json");
+});
+function download(name, content, mime) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([content], { type: mime }));
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+/* ---------- History ---------- */
+function renderHistory() {
+  const tbody = $("historyRows");
+  tbody.innerHTML = runs.slice().reverse().map((run, revIdx) => {
+    const idx = runs.length - 1 - revIdx;
+    return `<tr>
+      <td>${new Date(run.ts).toLocaleString("de-CH")}</td>
+      <td><b>${run.score}</b>/100</td>
+      <td>${run.mentionRate}%</td>
+      <td>${run.results.length}</td>
+      <td><button class="btn danger" style="padding:4px 12px; margin:0; font-size:.8rem;" data-del="${idx}">Löschen</button></td>
+    </tr>`;
+  }).join("") || `<tr><td colspan="5" style="text-align:center; color:var(--text-dim);">Noch keine Analysen.</td></tr>`;
+
+  tbody.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => {
+    runs.splice(Number(b.dataset.del), 1);
+    save(LS.runs, runs);
+    renderHistory();
+  }));
+
+  // Trend chart
+  const svg = $("trendChart");
+  if (runs.length < 2) { svg.style.display = "none"; $("trendEmpty").style.display = "block"; return; }
+  $("trendEmpty").style.display = "none";
+  svg.style.display = "block";
+  const W = 800, H = 180, PAD = 24;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const xs = runs.map((_, i) => PAD + i * (W - 2 * PAD) / (runs.length - 1));
+  const ys = runs.map(r => H - PAD - (r.score / 100) * (H - 2 * PAD));
+  const path = xs.map((x, i) => `${i ? "L" : "M"}${x.toFixed(1)},${ys[i].toFixed(1)}`).join(" ");
+  svg.innerHTML = `
+    <line x1="${PAD}" y1="${H - PAD}" x2="${W - PAD}" y2="${H - PAD}" stroke="#2c3255"/>
+    <line x1="${PAD}" y1="${PAD}" x2="${W - PAD}" y2="${PAD}" stroke="#2c3255" stroke-dasharray="4 4"/>
+    <text x="${PAD}" y="${PAD - 6}" fill="#9aa0c3" font-size="10">100</text>
+    <path d="${path}" fill="none" stroke="url(#tgrad)" stroke-width="2.5" stroke-linecap="round"/>
+    <defs><linearGradient id="tgrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#6c8cff"/><stop offset="100%" stop-color="#9b6cff"/>
+    </linearGradient></defs>
+    ${xs.map((x, i) => `<circle cx="${x}" cy="${ys[i]}" r="3.5" fill="#9b6cff"/>`).join("")}`;
+}
+
+/* ---------- Init ---------- */
+fillSetupForm();
+renderPrompts();
+renderSuggestions();
+renderRunSummary();
+</script>
+</body>
+</html>
