@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Urknall Luzern – Animation</title>
+<style>
+  html,body{margin:0;height:100%;background:#03040a}
+  /* Container: Höhe frei wählbar (z.B. height:70vh oder aspect-ratio:16/9) */
+  .urknall{position:relative;width:100%;height:100%;min-height:320px;overflow:hidden;background:#03040a;
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#fff;user-select:none}
+  .urknall canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .uk-clock{position:absolute;top:7%;left:50%;transform:translateX(-50%);text-align:center;
+    transition:opacity .5s ease,transform .5s ease;pointer-events:none}
+  .uk-clock small{display:block;font-size:clamp(11px,1.6vw,16px);letter-spacing:.35em;text-transform:uppercase;opacity:.7;margin-bottom:.4em}
+  .uk-clock span{font-variant-numeric:tabular-nums;font-size:clamp(30px,7vw,78px);font-weight:700;letter-spacing:.05em;
+    text-shadow:0 0 24px rgba(255,190,120,.55)}
+  .uk-title{position:absolute;left:0;right:0;top:6%;text-align:center;opacity:0;transform:scale(.55);
+    transition:opacity .9s ease,transform 1.3s cubic-bezier(.2,1.5,.4,1);pointer-events:none}
+  .uk-title h1{margin:0;font-size:clamp(44px,12vw,150px);font-weight:900;letter-spacing:.05em;line-height:1;text-transform:uppercase;
+    background:linear-gradient(180deg,#fff 0%,#ffe390 45%,#ff8a2a 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 0 22px rgba(255,150,50,.55))}
+  .uk-title p{margin:.5em 0 0;font-size:clamp(13px,2.4vw,26px);letter-spacing:.32em;text-transform:uppercase;opacity:.9}
+  .urknall.is-bang .uk-clock{opacity:0;transform:translateX(-50%) scale(1.8)}
+  .urknall.is-title .uk-title{opacity:1;transform:scale(1)}
+  .uk-replay{position:absolute;right:14px;bottom:14px;width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.35);
+    background:rgba(0,0,0,.35);color:#fff;font-size:20px;line-height:1;cursor:pointer;opacity:.55;transition:opacity .2s}
+  .uk-replay:hover,.uk-replay:focus-visible{opacity:1}
+</style>
+</head>
+<body>
+
+<!-- ===== Urknall-Animation: diesen Block (inkl. <style> und <script>) in die Website übernehmen ===== -->
+<div class="urknall" role="img" aria-label="Animation: Urknall der Luzerner Fasnacht – Feuerwerk über dem Seebecken">
+  <canvas></canvas>
+  <div class="uk-clock"><small>Schmutziger Donnerstag</small><span>04:59:55</span></div>
+  <div class="uk-title"><h1>Urknall</h1><p>Luzerner Fasnacht</p></div>
+  <button class="uk-replay" type="button" aria-label="Animation neu starten">&#8635;</button>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---------- Einstellungen ----------
+  const CONFIG = {
+    loop: true,            // Animation wiederholen
+    loopPause: 2.0,        // Sekunden Schwarz zwischen zwei Durchläufen
+    startWhenVisible: true // erst starten, wenn im sichtbaren Bereich
+  };
+
+  const root = document.querySelector('.urknall');
+  const cv = root.querySelector('canvas');
+  const ctx = cv.getContext('2d');
+  const clockEl = root.querySelector('.uk-clock span');
+  const fx = document.createElement('canvas'), fctx = fx.getContext('2d');
+  const back = document.createElement('canvas'), front = document.createElement('canvas');
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const T_BANG = 5;               // Urknall nach 5 s (04:59:55 -> 05:00:00)
+  const END = T_BANG + 14;        // Ende eines Durchlaufs
+
+  const COLORS = ['255,70,70', '255,205,90', '255,250,240', '90,150,255', '110,255,150', '255,90,200', '255,140,40'];
+  const CONFETTI = ['#e8112d', '#ffd400', '#ffffff', '#1e88ff', '#22c55e', '#ff4fb8', '#ff8a00'];
+
+  let W, H, u, horizon, boat, g;
+  let t = 0, last = 0, running = false, visible = !CONFIG.startWhenVisible, raf = 0;
+  let sparks, comets, rockets, smoke, confetti, events, evIdx;
+  let light, flash, shake, bengal, confettiOn, lastClock;
+
+  // ---------- Hilfen ----------
+  function rng(seed) {
+    return function () {
+      seed = seed + 0x6D2B79F5 | 0;
+      let x = Math.imul(seed ^ seed >>> 15, 1 | seed);
+      x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x;
+      return ((x ^ x >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const pick = arr => arr[(Math.random() * arr.length) | 0];
+
+  const glowCache = {};
+  function glow(col) {
+    if (glowCache[col]) return glowCache[col];
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, `rgba(${col},1)`); gr.addColorStop(.22, `rgba(${col},.55)`); gr.addColorStop(1, `rgba(${col},0)`);
+    x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+    return (glowCache[col] = c);
+  }
+  const smokeSprite = (function () {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const x = c.getContext('2d'), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(190,190,205,.8)'); gr.addColorStop(.5, 'rgba(160,160,180,.35)'); gr.addColorStop(1, 'rgba(140,140,165,0)');
+    x.fillStyle = gr; x.fillRect(0, 0, 128, 128); return c;
+  })();
+
+  // ---------- Szene (statisch) ----------
+  function resize() {
+    const r = root.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = Math.max(2, Math.round(r.width * dpr)); H = Math.max(2, Math.round(r.height * dpr));
+    for (const c of [cv, fx, back, front]) { c.width = W; c.height = H; }
+    u = Math.min(W, H) / 500;
+    g = H * 0.6;
+    horizon = H * 0.70;
+    const bw = Math.min(W * 0.2, H * 0.3);
+    boat = { x: W * 0.5, y: H * 0.835, w: bw, h: bw * 0.15 };
+    drawBack(); drawFront();
+  }
+
+  function drawBack() {
+    const c = back.getContext('2d'), R = rng(11);
+    // Himmel
+    let gr = c.createLinearGradient(0, 0, 0, horizon);
+    gr.addColorStop(0, '#020310'); gr.addColorStop(.65, '#0a0c22'); gr.addColorStop(1, '#1b1730');
+    c.fillStyle = gr; c.fillRect(0, 0, W, horizon + 2);
+    // Sterne
+    const n = Math.round(W * H / 7000);
+    for (let i = 0; i < n; i++) {
+      const s = (R() * 1.1 + .4) * u;
+      c.fillStyle = `rgba(255,255,255,${.15 + R() * .55})`;
+      c.fillRect(R() * W, R() * horizon * .75, s, s);
+    }
+    // Berge (Pilatus links, sanfte Hügel rechts)
+    const mt = [[0,.62],[.06,.57],[.12,.51],[.18,.46],[.215,.425],[.235,.40],[.25,.415],[.265,.398],[.285,.42],[.32,.47],[.38,.53],[.47,.6],[.56,.595],[.64,.575],[.72,.56],[.8,.565],[.9,.585],[1,.6]];
+    c.fillStyle = '#0d1027';
+    c.beginPath(); c.moveTo(0, horizon);
+    mt.forEach(p => c.lineTo(p[0] * W, p[1] * H));
+    c.lineTo(W, horizon); c.closePath(); c.fill();
+
+    // Stadt
+    const lights = [];
+    let x = 0;
+    while (x < W) {
+      const bw = (14 + R() * 34) * u, bh = (10 + R() * 28) * u * (R() < .15 ? 1.6 : 1);
+      c.fillStyle = R() < .5 ? '#06070e' : '#080a13';
+      c.fillRect(x, horizon - bh, bw + 1, bh);
+      for (let wy = horizon - bh + 4 * u; wy < horizon - 3 * u; wy += 6 * u)
+        for (let wx = x + 3 * u; wx < x + bw - 3 * u; wx += 6 * u)
+          if (R() < .28) {
+            const col = R() < .8 ? '255,205,130' : '200,220,255';
+            c.fillStyle = `rgba(${col},${.45 + R() * .5})`;
+            c.fillRect(wx, wy, 2.2 * u, 2.6 * u);
+            if (R() < .25) lights.push([wx, col]);
+          }
+      x += bw;
+    }
+    // Hofkirche (zwei Türme, angestrahlt)
+    const hx = W * .76, tw = 9 * u, th = H * .13, base = horizon;
+    const hg = c.createLinearGradient(0, base - th, 0, base);
+    hg.addColorStop(0, '#5a4630'); hg.addColorStop(1, '#2a2117');
+    c.fillStyle = hg;
+    c.fillRect(hx - 18 * u, base - th * .45, 36 * u, th * .45);
+    [hx - 22 * u, hx + 22 * u].forEach(tx => {
+      c.fillRect(tx - tw / 2, base - th * .8, tw, th * .8);
+      c.beginPath(); c.moveTo(tx - tw / 2 - u, base - th * .8); c.lineTo(tx, base - th); c.lineTo(tx + tw / 2 + u, base - th * .8); c.fill();
+    });
+    // Kapellbrücke mit Wasserturm
+    const bx0 = W * .03, bx1 = W * .36, by = horizon - 4 * u;
+    c.fillStyle = '#0b0b12';
+    c.beginPath(); c.moveTo(bx0, horizon); c.lineTo(bx0, by); c.lineTo(bx1, by - 8 * u); c.lineTo(bx1, horizon); c.closePath(); c.fill();
+    c.fillStyle = '#3a2618';
+    c.beginPath(); c.moveTo(bx0 - 2 * u, by); c.lineTo(bx0 + 4 * u, by - 5 * u); c.lineTo(bx1 + 4 * u, by - 13 * u); c.lineTo(bx1 + 2 * u, by - 8 * u); c.closePath(); c.fill();
+    for (let i = 0; i <= 14; i++) {
+      const lx = bx0 + (bx1 - bx0) * i / 14, ly = by - 8 * u * i / 14 + 1 * u;
+      c.fillStyle = 'rgba(255,190,110,.9)'; c.fillRect(lx, ly, 1.6 * u, 1.6 * u);
+      lights.push([lx, '255,190,110']);
+    }
+    const wx = bx0 + (bx1 - bx0) * .55, wtw = 16 * u, wth = H * .07;
+    c.fillStyle = '#26201a';
+    c.fillRect(wx - wtw / 2, horizon - wth, wtw, wth);
+    c.fillStyle = '#3a2618';
+    c.beginPath(); c.moveTo(wx - wtw / 2 - 2 * u, horizon - wth); c.lineTo(wx, horizon - wth - 12 * u); c.lineTo(wx + wtw / 2 + 2 * u, horizon - wth); c.fill();
+
+    // Wasser
+    gr = c.createLinearGradient(0, horizon, 0, H);
+    gr.addColorStop(0, '#0b0d22'); gr.addColorStop(1, '#020309');
+    c.fillStyle = gr; c.fillRect(0, horizon, W, H - horizon);
+    // Lichtspiegelungen der Stadt
+    lights.forEach(([lx, col]) => {
+      const len = (20 + R() * 60) * u;
+      for (let y = horizon + 2 * u; y < horizon + len; y += 2.5 * u) {
+        const a = .35 * (1 - (y - horizon) / len) * R();
+        c.fillStyle = `rgba(${col},${a})`;
+        c.fillRect(lx - R() * 2 * u, y, (2 + R() * 3) * u, 1.2 * u);
+      }
+    });
+  }
+
+  function drawFront() {
+    const c = front.getContext('2d');
+    c.clearRect(0, 0, W, H);
+    // Klassisches Dampfschiff links
+    ship(c, W * .04, W * .43, H * .775, H * .03, false);
+    // Modernes Motorschiff rechts
+    ship(c, W * .57, W * .98, H * .775, H * .028, true);
+  }
+
+  function ship(c, x0, x1, wl, hh, modern) {
+    const len = x1 - x0;
+    // Spiegelung
+    c.fillStyle = 'rgba(160,165,180,.08)';
+    c.fillRect(x0 + len * .02, wl, len * .96, hh * 1.6);
+    // Rumpf
+    c.fillStyle = modern ? '#9ea4b0' : '#8d929c';
+    c.beginPath();
+    if (modern) { c.moveTo(x0, wl - hh); c.lineTo(x1, wl - hh * 1.2); c.lineTo(x1 - len * .05, wl); c.lineTo(x0 + len * .01, wl); }
+    else { c.moveTo(x0, wl - hh); c.lineTo(x1, wl - hh); c.lineTo(x1 - len * .03, wl); c.lineTo(x0 + len * .03, wl); }
+    c.closePath(); c.fill();
+    c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(x0 + len * .03, wl - hh * .35, len * .94, hh * .35);
+    // Aufbauten
+    const decks = modern ? [[.08, .97, 1.3], [.25, .9, 1.1]] : [[.12, .9, 1.2], [.3, .75, 1.0]];
+    let top = wl - hh;
+    decks.forEach(([a, b, k], i) => {
+      const dh = hh * k, dx0 = x0 + len * a, dx1 = x0 + len * b;
+      c.fillStyle = modern ? '#b8bec9' : '#a3a8b2';
+      c.beginPath();
+      if (modern) { c.moveTo(dx0, top); c.lineTo(dx1, top); c.lineTo(dx1 - len * .06, top - dh); c.lineTo(dx0 + len * .02, top - dh); }
+      else { c.rect(dx0, top - dh, dx1 - dx0, dh); }
+      c.closePath(); c.fill();
+      // Fenster
+      if (modern) {
+        const wg = c.createLinearGradient(dx0, 0, dx1, 0);
+        wg.addColorStop(0, 'rgba(190,220,255,.5)'); wg.addColorStop(1, 'rgba(230,240,255,.85)');
+        c.fillStyle = wg; c.fillRect(dx0 + len * .03, top - dh * .72, (dx1 - dx0) - len * .1, dh * .42);
+      } else {
+        const ww = hh * .5, gap = hh * .32;
+        for (let wx = dx0 + gap; wx < dx1 - ww; wx += ww + gap) {
+          c.fillStyle = 'rgba(255,214,140,.85)';
+          c.fillRect(wx, top - dh * .75, ww, dh * .45);
+        }
+      }
+      top -= dh;
+    });
+  }
+
+  // ---------- Effekte ----------
+  function spark(x, y, vx, vy, life, col, size, drag, grav, flick) {
+    if (sparks.length > 6000) return;
+    sparks.push({ x, y, vx, vy, life, max: life, col, size, drag, grav, flick });
+  }
+
+  function fan(n, spread, speed, col) {
+    const ox = boat.x, oy = boat.y - boat.h * 3;
+    for (let i = 0; i < n; i++) {
+      const a = (-spread + 2 * spread * i / (n - 1)) * Math.PI / 180 + rand(-.02, .02);
+      const v = H * speed * (.82 + .18 * Math.cos(a)) * rand(.95, 1.05);
+      comets.push({ x: ox + rand(-.3, .3) * boat.w, y: oy, vx: Math.sin(a) * v, vy: -Math.cos(a) * v, life: rand(1.5, 1.8), col });
+    }
+  }
+
+  function launch(x, burstY, type, col) {
+    const y0 = horizon + H * .01;
+    const vy = -Math.sqrt(2 * g * Math.max(H * .1, y0 - burstY));
+    rockets.push({ x, y: y0, vx: rand(-.02, .02) * H, vy, type, col });
+  }
+
+  function explode(r) {
+    const { x, y, type, col } = r;
+    const S = H * rand(.28, .36);
+    light += .6;
+    smoke.push({ x, y, vx: H * .01, vy: 0, r: 20 * u, gr: 25 * u, life: 4, max: 4, a: .08 });
+    if (type === 'willow') {
+      for (let i = 0; i < 90; i++) { const a = Math.random() * 6.283, s = S * .8 * Math.sqrt(Math.random()); spark(x, y, Math.cos(a) * s, Math.sin(a) * s, rand(2.4, 3.2), '255,190,80', 1.7 * u, 2.2, .55, 0); }
+    } else if (type === 'ring') {
+      for (let i = 0; i < 64; i++) { const a = i / 64 * 6.283; spark(x, y, Math.cos(a) * S, Math.sin(a) * S, rand(1.4, 1.8), col, 2 * u, 1.6, .3, 0); }
+      const c2 = pick(COLORS);
+      for (let i = 0; i < 30; i++) { const a = Math.random() * 6.283, s = S * .35 * Math.random(); spark(x, y, Math.cos(a) * s, Math.sin(a) * s, rand(1, 1.4), c2, 1.8 * u, 1.6, .3, 0); }
+    } else if (type === 'crackle') {
+      for (let i = 0; i < 80; i++) { const a = Math.random() * 6.283, s = S * rand(.4, 1); spark(x, y, Math.cos(a) * s, Math.sin(a) * s, rand(1, 1.7), '255,250,235', 1.8 * u, 1.8, .35, 1); }
+    } else {
+      for (let i = 0; i < 110; i++) { const a = Math.random() * 6.283, s = S * rand(.7, 1); spark(x, y, Math.cos(a) * s, Math.sin(a) * s, rand(1.3, 2), col, 2 * u, 1.6, .35, 0); }
+    }
+  }
+
+  function bangSmoke(n) {
+    for (let i = 0; i < n; i++) {
+      const life = rand(6, 9);
+      smoke.push({ x: boat.x + rand(-.4, .4) * boat.w, y: boat.y - boat.h * rand(1, 4), vx: H * rand(.02, .11), vy: -H * rand(.02, .07), r: rand(10, 22) * u, gr: rand(14, 26) * u, life, max: life, a: rand(.08, .16) });
+    }
+  }
+
+  // ---------- Ablauf ----------
+  function buildEvents() {
+    const e = [];
+    const at = (time, fn) => e.push({ time, fn });
+    at(T_BANG, () => {
+      root.classList.add('is-bang');
+      fan(17, 76, .92, '255,246,236');
+      flash = reduce ? 0 : 1; shake = reduce ? 0 : .6; light = 3; bengal = 1;
+      bangSmoke(30);
+    });
+    at(T_BANG + 1.7, () => { fan(11, 55, .72, '255,205,120'); light += 1; bangSmoke(12); });
+    at(T_BANG + 3, () => { root.classList.add('is-title'); confettiOn = true; });
+    let tt = T_BANG + 1.4;
+    while (tt < T_BANG + 8.5) {
+      const time = tt;
+      at(time, () => launch(W * rand(.1, .9), H * rand(.12, .36), pick(['peony', 'peony', 'willow', 'ring', 'crackle']), pick(COLORS)));
+      tt += rand(.25, .55);
+    }
+    for (let i = 0; i < 12; i++) {
+      at(T_BANG + 8.6 + i * .09, () => launch(W * (.12 + .76 * i / 11), H * rand(.12, .3), i % 3 === 0 ? 'crackle' : (i % 3 === 1 ? 'willow' : 'peony'), pick(COLORS)));
+    }
+    at(T_BANG + 12, () => { confettiOn = false; bengal = 0; });
+    e.sort((a, b) => a.time - b.time);
+    return e;
+  }
+
+  function reset() {
+    t = 0; sparks = []; comets = []; rockets = []; smoke = []; confetti = [];
+    light = 0; flash = 0; shake = 0; bengal = 0; confettiOn = false; lastClock = '';
+    events = buildEvents(); evIdx = 0;
+    fctx.clearRect(0, 0, W, H);
+    root.classList.remove('is-bang', 'is-title');
+  }
+
+  function updateClock() {
+    if (t >= T_BANG) return;
+    const s = 55 + Math.floor(t);
+    const txt = s >= 60 ? '05:00:00' : '04:59:' + String(s).padStart(2, '0');
+    if (txt !== lastClock) { clockEl.textContent = txt; lastClock = txt; }
+  }
+
+  // ---------- Simulation ----------
+  function update(dt) {
+    t += dt;
+    while (evIdx < events.length && events[evIdx].time <= t) events[evIdx++].fn();
+    updateClock();
+
+    for (let i = comets.length - 1; i >= 0; i--) {
+      const c = comets[i];
+      const k = Math.exp(-.9 * dt);
+      c.vx *= k; c.vy *= k; c.vy += g * .06 * dt;
+      const steps = Math.max(1, Math.round(dt * 420));
+      for (let s = 0; s < steps; s++) {
+        const f = s / steps;
+        spark(c.x + c.vx * dt * f, c.y + c.vy * dt * f, rand(-1, 1) * H * .012, rand(-1, 1) * H * .012,
+          rand(.8, 1.5), Math.random() < .2 ? '255,205,215' : c.col, rand(1.2, 2.2) * u, 2.5, .1, 0);
+      }
+      c.x += c.vx * dt; c.y += c.vy * dt; c.life -= dt;
+      if (c.life <= 0) comets.splice(i, 1);
+    }
+
+    for (let i = rockets.length - 1; i >= 0; i--) {
+      const r = rockets[i];
+      r.vy += g * dt; r.x += r.vx * dt; r.y += r.vy * dt;
+      spark(r.x, r.y, rand(-1, 1) * H * .01, H * .02, rand(.3, .6), '255,190,120', 1.3 * u, 2, .2, 0);
+      if (r.vy >= -H * .03) { explode(r); rockets.splice(i, 1); }
+    }
+
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const p = sparks[i];
+      const k = Math.exp(-p.drag * dt);
+      p.vx *= k; p.vy *= k; p.vy += g * p.grav * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
+      if (p.life <= 0) { sparks[i] = sparks[sparks.length - 1]; sparks.pop(); }
+    }
+
+    if (bengal && t < T_BANG + 9 && Math.random() < dt * 5) bangSmoke(1);
+    for (let i = smoke.length - 1; i >= 0; i--) {
+      const s = smoke[i];
+      s.x += s.vx * dt; s.y += s.vy * dt; s.vy *= Math.exp(-.3 * dt); s.r += s.gr * dt; s.life -= dt;
+      if (s.life <= 0) smoke.splice(i, 1);
+    }
+
+    if (confettiOn) {
+      const n = dt * 28 * (W / H > 1.2 ? 1.4 : 1);
+      for (let i = 0; i < n || Math.random() < n - i; i++) {
+        confetti.push({ x: rand(0, W), y: -10 * u, vy: H * rand(.07, .14), sway: rand(.5, 2), ph: rand(0, 6.28),
+          rot: rand(0, 6.28), vr: rand(-4, 4), flip: rand(0, 6.28), vf: rand(4, 9), w: rand(3, 6) * u, h: rand(2, 3.5) * u, col: pick(CONFETTI) });
+        if (i > 50) break;
+      }
+    }
+    for (let i = confetti.length - 1; i >= 0; i--) {
+      const c = confetti[i];
+      c.ph += dt * c.sway; c.x += Math.sin(c.ph) * H * .03 * dt; c.y += c.vy * dt; c.rot += c.vr * dt; c.flip += c.vf * dt;
+      if (c.y > H + 20 * u) confetti.splice(i, 1);
+    }
+
+    light *= Math.exp(-2.2 * dt);
+    flash *= Math.exp(-5 * dt);
+    shake = Math.max(0, shake - dt);
+  }
+
+  // ---------- Zeichnen ----------
+  function drawFx(dt) {
+    fctx.globalCompositeOperation = 'destination-out';
+    fctx.fillStyle = `rgba(0,0,0,${1 - Math.exp(-dt * 7)})`;
+    fctx.fillRect(0, 0, W, H);
+    fctx.globalCompositeOperation = 'lighter';
+    for (const p of sparks) {
+      if (p.flick && Math.random() < .45) continue;
+      const a = p.life / p.max;
+      fctx.fillStyle = `rgba(${p.col},${a})`;
+      const s = p.size * (.6 + .4 * a);
+      fctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
+    }
+    for (const c of comets) { const s = 16 * u; fctx.drawImage(glow(c.col), c.x - s / 2, c.y - s / 2, s, s); }
+    for (const r of rockets) { const s = 10 * u; fctx.drawImage(glow('255,200,140'), r.x - s / 2, r.y - s / 2, s, s); }
+  }
+
+  function drawBoat() {
+    const { x, w, h } = boat, y = boat.y + Math.sin(t * 1.4) * u * 1.5;
+    // Fackel-/Bengalo-Schein auf dem Wasser
+    const glowA = .35 + .15 * Math.sin(t * 17) * Math.sin(t * 7);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = glowA;
+    ctx.drawImage(glow('255,140,60'), x - w * .7, y - w * .35, w * 1.4, w * .7);
+    if (bengal) {
+      ctx.globalAlpha = .55 + .2 * Math.random();
+      ctx.drawImage(glow('255,50,120'), x - w * .55, y - w * .55, w * 1.1, w * .9);
+    }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+
+    // Rahmen / Baldachin
+    ctx.strokeStyle = '#15151c'; ctx.lineWidth = 2 * u;
+    ctx.beginPath();
+    ctx.moveTo(x - w * .36, y - h * .3); ctx.lineTo(x - w * .36, y - h * 4.2);
+    ctx.moveTo(x + w * .36, y - h * .3); ctx.lineTo(x + w * .36, y - h * 4.2);
+    ctx.lineTo(x - w * .36, y - h * 4.2);
+    ctx.stroke();
+    // Fahne
+    const fx0 = x - w * .1, fy0 = y - h * 5.2, fw = w * .22, fh = w * .17;
+    ctx.beginPath(); ctx.moveTo(fx0, y - h * .3); ctx.lineTo(fx0, fy0 - h * .3); ctx.stroke();
+    ctx.fillStyle = '#c8102e';
+    ctx.beginPath(); ctx.moveTo(fx0, fy0);
+    for (let i = 0; i <= 8; i++) ctx.lineTo(fx0 + fw * i / 8, fy0 + Math.sin(t * 3 + i * .7) * h * .25 * i / 8);
+    for (let i = 8; i >= 0; i--) ctx.lineTo(fx0 + fw * i / 8, fy0 + fh + Math.sin(t * 3 + i * .7) * h * .25 * i / 8);
+    ctx.closePath(); ctx.fill();
+    // Emblem (Platzhalter): goldener Rand + Scheibe – durch eigenes Wappen ersetzbar
+    const ey = fy0 + fh * .5 + Math.sin(t * 3 + 2.8) * h * .12;
+    ctx.strokeStyle = '#f5c400'; ctx.lineWidth = 1.4 * u;
+    ctx.strokeRect(fx0 + fw * .1, ey - fh * .38, fw * .8, fh * .76);
+    ctx.fillStyle = '#f5c400';
+    ctx.beginPath(); ctx.arc(fx0 + fw * .5, ey, fh * .2, 0, 6.283); ctx.fill();
+    ctx.strokeStyle = '#15151c'; ctx.lineWidth = 2 * u;
+
+    // Leute an Bord
+    const R = rng(5), cols = ['#b3122a', '#d9a400', '#1a1a22', '#c0392b', '#e0b000', '#22222c'];
+    for (let i = 0; i < 15; i++) {
+      const px = x - w * .4 + i * (w * .8 / 14) + (R() - .5) * 2 * u, bob = Math.sin(t * 6 + i) * u * .8;
+      const ph = h * (1.1 + R() * .5);
+      ctx.fillStyle = cols[(R() * cols.length) | 0];
+      ctx.fillRect(px - 2.5 * u, y - h * .3 - ph + bob, 5 * u, ph);
+      ctx.fillStyle = '#e8c9a8';
+      ctx.beginPath(); ctx.arc(px, y - h * .3 - ph - 2 * u + bob, 2.2 * u, 0, 6.283); ctx.fill();
+    }
+    // Rumpf (Nauen)
+    ctx.fillStyle = '#0a0a0f';
+    ctx.beginPath();
+    ctx.moveTo(x - w * .52, y - h * .5);
+    ctx.quadraticCurveTo(x, y - h * .25, x + w * .52, y - h * .5);
+    ctx.lineTo(x + w * .44, y + h * .7); ctx.lineTo(x - w * .44, y + h * .7);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,170,110,.45)'; ctx.lineWidth = 1.2 * u;
+    ctx.beginPath(); ctx.moveTo(x - w * .52, y - h * .5); ctx.quadraticCurveTo(x, y - h * .25, x + w * .52, y - h * .5); ctx.stroke();
+    // Fackeln
+    ctx.globalCompositeOperation = 'lighter';
+    [x - w * .36, x + w * .36].forEach((tx, i) => {
+      const s = (14 + 4 * Math.sin(t * 23 + i * 2)) * u;
+      ctx.drawImage(glow('255,170,70'), tx - s / 2, y - h * 4.2 - s * .6, s, s);
+      ctx.drawImage(glow('255,240,200'), tx - s / 5, y - h * 4.2 - s * .3, s / 2.5, s / 2.5);
+    });
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  function render(dt) {
+    drawFx(dt);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    if (shake > 0) ctx.translate(rand(-1, 1) * shake * 10 * u, rand(-1, 1) * shake * 10 * u);
+
+    ctx.drawImage(back, 0, 0);
+    // Himmel erhellt sich
+    if (light > .01) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = `rgba(255,200,170,${Math.min(.18, light * .04)})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+    // Feuerwerk
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.drawImage(fx, 0, 0);
+    // Spiegelung im See
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, horizon, W, H - horizon); ctx.clip();
+    ctx.globalAlpha = .3;
+    ctx.translate(0, 2 * horizon); ctx.scale(1, -1);
+    ctx.drawImage(fx, 0, 0);
+    ctx.restore();
+    // Glitzern auf dem Wasser
+    const sh = 25 + Math.min(60, light * 20);
+    for (let i = 0; i < sh; i++) {
+      const yy = horizon + Math.pow(Math.random(), 1.6) * (H - horizon);
+      ctx.fillStyle = `rgba(255,225,190,${.04 + Math.min(.12, light * .03)})`;
+      ctx.fillRect(Math.random() * W, yy, (4 + Math.random() * 16) * u, u);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+
+    ctx.drawImage(front, 0, 0);
+    // Rauch
+    for (const s of smoke) {
+      const a = s.a * Math.min(1, s.life / s.max * 2) * Math.min(1, (s.max - s.life) * 3 + .2);
+      ctx.globalAlpha = Math.min(.6, a * (1 + Math.min(.8, light * .2)));
+      ctx.drawImage(smokeSprite, s.x - s.r, s.y - s.r, s.r * 2, s.r * 2);
+    }
+    ctx.globalAlpha = 1;
+    drawBoat();
+
+    // Konfetti
+    for (const c of confetti) {
+      ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.rot); ctx.scale(1, Math.cos(c.flip));
+      ctx.fillStyle = c.col; ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+      ctx.restore();
+    }
+    // Blitz
+    if (flash > .01) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = `rgba(255,240,225,${flash * .7})`; ctx.fillRect(-20 * u, -20 * u, W + 40 * u, H + 40 * u);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    // Ein-/Ausblenden
+    let fade = Math.max(0, 1 - t / .8);
+    if (CONFIG.loop) fade = Math.max(fade, Math.min(1, (t - (END - 1.5)) / 1.5));
+    if (fade > 0) { ctx.fillStyle = `rgba(3,4,10,${fade})`; ctx.fillRect(-20 * u, -20 * u, W + 40 * u, H + 40 * u); }
+  }
+
+  // ---------- Loop ----------
+  function frame(now) {
+    raf = 0;
+    if (!running || !visible || document.hidden) { last = 0; return; }
+    const dt = last ? Math.min(.05, (now - last) / 1000) : 1 / 60;
+    last = now;
+    update(dt); render(dt);
+    if (t >= END) {
+      if (CONFIG.loop) {
+        if (t >= END + CONFIG.loopPause) reset();
+      } else { running = false; return; }
+    }
+    raf = requestAnimationFrame(frame);
+  }
+  function kick() { if (running && visible && !document.hidden && !raf) raf = requestAnimationFrame(frame); }
+
+  function staticFrame() {
+    // Reduzierte Bewegung: ein ruhiges Standbild kurz nach dem Urknall
+    reset();
+    for (let i = 0; i < 6.2 * 60; i++) { update(1 / 60); drawFx(1 / 60); }
+    render(1 / 60);
+    root.classList.add('is-bang', 'is-title');
+  }
+
+  function start() {
+    reset();
+    if (reduce) { staticFrame(); return; }
+    running = true; last = 0; kick();
+  }
+
+  resize();
+  window.addEventListener('resize', () => { resize(); if (reduce) staticFrame(); });
+  document.addEventListener('visibilitychange', kick);
+  root.querySelector('.uk-replay').addEventListener('click', () => { running = false; start(); });
+
+  if (CONFIG.startWhenVisible && 'IntersectionObserver' in window) {
+    let started = false;
+    new IntersectionObserver(entries => {
+      visible = entries[0].isIntersecting;
+      if (visible && !started) { started = true; start(); }
+      kick();
+    }, { threshold: .3 }).observe(root);
+  } else { visible = true; start(); }
+})();
+</script>
+<!-- ===== Ende Urknall-Animation ===== -->
+
+</body>
+</html>
