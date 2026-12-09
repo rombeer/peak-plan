@@ -31,7 +31,7 @@
 <body>
 
 <!-- ===== Urknall-Animation: diesen Block (inkl. <style> und <script>) in die Website übernehmen ===== -->
-<div class="urknall" role="img" aria-label="Animation: Urknall der Luzerner Fasnacht – Feuerwerk über dem Seebecken">
+<div class="urknall" role="img" aria-label="Animation: Urknall der Luzerner Fasnacht – fächerförmige Explosion über dem Nauen">
   <canvas></canvas>
   <div class="uk-clock"><small>Schmutziger Donnerstag</small><span>04:59:55</span></div>
   <div class="uk-title"><h1>Urknall</h1><p>Luzerner Fasnacht</p></div>
@@ -46,7 +46,8 @@
   const CONFIG = {
     loop: true,            // Animation wiederholen
     loopPause: 2.0,        // Sekunden Schwarz zwischen zwei Durchläufen
-    startWhenVisible: true // erst starten, wenn im sichtbaren Bereich
+    startWhenVisible: true, // erst starten, wenn im sichtbaren Bereich
+    flagLogo: ''            // Pfad zum Logo der Zunft zu Safran (PNG/SVG mit transparentem Hintergrund), z.B. 'safran-logo.svg'
   };
 
   const root = document.querySelector('.urknall');
@@ -55,10 +56,11 @@
   const clockEl = root.querySelector('.uk-clock span');
   const fx = document.createElement('canvas'), fctx = fx.getContext('2d');
   const back = document.createElement('canvas'), front = document.createElement('canvas');
+  const logo = CONFIG.flagLogo ? Object.assign(new Image(), { src: CONFIG.flagLogo }) : null;
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const T_BANG = 5;               // Urknall nach 5 s (04:59:55 -> 05:00:00)
-  const END = T_BANG + 14;        // Ende eines Durchlaufs
+  const END = T_BANG + 10;        // Ende eines Durchlaufs
 
   const COLORS = ['255,70,70', '255,205,90', '255,250,240', '90,150,255', '110,255,150', '255,90,200', '255,140,40'];
   const CONFETTI = ['#e8112d', '#ffd400', '#ffffff', '#1e88ff', '#22c55e', '#ff4fb8', '#ff8a00'];
@@ -123,79 +125,15 @@
       c.fillStyle = `rgba(255,255,255,${.15 + R() * .55})`;
       c.fillRect(R() * W, R() * horizon * .75, s, s);
     }
-    // Berge (Pilatus links, sanfte Hügel rechts)
-    const mt = [[0,.62],[.06,.57],[.12,.51],[.18,.46],[.215,.425],[.235,.40],[.25,.415],[.265,.398],[.285,.42],[.32,.47],[.38,.53],[.47,.6],[.56,.595],[.64,.575],[.72,.56],[.8,.565],[.9,.585],[1,.6]];
-    c.fillStyle = '#0d1027';
-    c.beginPath(); c.moveTo(0, horizon);
-    mt.forEach(p => c.lineTo(p[0] * W, p[1] * H));
-    c.lineTo(W, horizon); c.closePath(); c.fill();
-
-    // Stadt
-    const lights = [];
-    let x = 0;
-    while (x < W) {
-      const bw = (14 + R() * 34) * u, bh = (10 + R() * 28) * u * (R() < .15 ? 1.6 : 1);
-      c.fillStyle = R() < .5 ? '#06070e' : '#080a13';
-      c.fillRect(x, horizon - bh, bw + 1, bh);
-      for (let wy = horizon - bh + 4 * u; wy < horizon - 3 * u; wy += 6 * u)
-        for (let wx = x + 3 * u; wx < x + bw - 3 * u; wx += 6 * u)
-          if (R() < .28) {
-            const col = R() < .8 ? '255,205,130' : '200,220,255';
-            c.fillStyle = `rgba(${col},${.45 + R() * .5})`;
-            c.fillRect(wx, wy, 2.2 * u, 2.6 * u);
-            if (R() < .25) lights.push([wx, col]);
-          }
-      x += bw;
-    }
-    // Hofkirche (zwei Türme, angestrahlt)
-    const hx = W * .76, tw = 9 * u, th = H * .13, base = horizon;
-    const hg = c.createLinearGradient(0, base - th, 0, base);
-    hg.addColorStop(0, '#5a4630'); hg.addColorStop(1, '#2a2117');
-    c.fillStyle = hg;
-    c.fillRect(hx - 18 * u, base - th * .45, 36 * u, th * .45);
-    [hx - 22 * u, hx + 22 * u].forEach(tx => {
-      c.fillRect(tx - tw / 2, base - th * .8, tw, th * .8);
-      c.beginPath(); c.moveTo(tx - tw / 2 - u, base - th * .8); c.lineTo(tx, base - th); c.lineTo(tx + tw / 2 + u, base - th * .8); c.fill();
-    });
-    // Kapellbrücke mit Wasserturm
-    const bx0 = W * .03, bx1 = W * .36, by = horizon - 4 * u;
-    c.fillStyle = '#0b0b12';
-    c.beginPath(); c.moveTo(bx0, horizon); c.lineTo(bx0, by); c.lineTo(bx1, by - 8 * u); c.lineTo(bx1, horizon); c.closePath(); c.fill();
-    c.fillStyle = '#3a2618';
-    c.beginPath(); c.moveTo(bx0 - 2 * u, by); c.lineTo(bx0 + 4 * u, by - 5 * u); c.lineTo(bx1 + 4 * u, by - 13 * u); c.lineTo(bx1 + 2 * u, by - 8 * u); c.closePath(); c.fill();
-    for (let i = 0; i <= 14; i++) {
-      const lx = bx0 + (bx1 - bx0) * i / 14, ly = by - 8 * u * i / 14 + 1 * u;
-      c.fillStyle = 'rgba(255,190,110,.9)'; c.fillRect(lx, ly, 1.6 * u, 1.6 * u);
-      lights.push([lx, '255,190,110']);
-    }
-    const wx = bx0 + (bx1 - bx0) * .55, wtw = 16 * u, wth = H * .07;
-    c.fillStyle = '#26201a';
-    c.fillRect(wx - wtw / 2, horizon - wth, wtw, wth);
-    c.fillStyle = '#3a2618';
-    c.beginPath(); c.moveTo(wx - wtw / 2 - 2 * u, horizon - wth); c.lineTo(wx, horizon - wth - 12 * u); c.lineTo(wx + wtw / 2 + 2 * u, horizon - wth); c.fill();
-
     // Wasser
     gr = c.createLinearGradient(0, horizon, 0, H);
     gr.addColorStop(0, '#0b0d22'); gr.addColorStop(1, '#020309');
     c.fillStyle = gr; c.fillRect(0, horizon, W, H - horizon);
-    // Lichtspiegelungen der Stadt
-    lights.forEach(([lx, col]) => {
-      const len = (20 + R() * 60) * u;
-      for (let y = horizon + 2 * u; y < horizon + len; y += 2.5 * u) {
-        const a = .35 * (1 - (y - horizon) / len) * R();
-        c.fillStyle = `rgba(${col},${a})`;
-        c.fillRect(lx - R() * 2 * u, y, (2 + R() * 3) * u, 1.2 * u);
-      }
-    });
   }
 
   function drawFront() {
     const c = front.getContext('2d');
     c.clearRect(0, 0, W, H);
-    // Klassisches Dampfschiff links
-    ship(c, W * .04, W * .43, H * .775, H * .03, false);
-    // Modernes Motorschiff rechts
-    ship(c, W * .57, W * .98, H * .775, H * .028, true);
   }
 
   function ship(c, x0, x1, wl, hh, modern) {
@@ -247,7 +185,7 @@
     for (let i = 0; i < n; i++) {
       const a = (-spread + 2 * spread * i / (n - 1)) * Math.PI / 180 + rand(-.02, .02);
       const v = H * speed * (.82 + .18 * Math.cos(a)) * rand(.95, 1.05);
-      comets.push({ x: ox + rand(-.3, .3) * boat.w, y: oy, vx: Math.sin(a) * v, vy: -Math.cos(a) * v, life: rand(1.5, 1.8), col });
+      comets.push({ x: ox + rand(-.3, .3) * boat.w, y: oy, vx: Math.sin(a) * v, vy: -Math.cos(a) * v, life: rand(1.7, 2.0), col });
     }
   }
 
@@ -288,22 +226,12 @@
     const at = (time, fn) => e.push({ time, fn });
     at(T_BANG, () => {
       root.classList.add('is-bang');
-      fan(17, 76, .92, '255,246,236');
+      fan(17, 76, 1.02, '255,246,236');
       flash = reduce ? 0 : 1; shake = reduce ? 0 : .6; light = 3; bengal = 1;
       bangSmoke(30);
     });
-    at(T_BANG + 1.7, () => { fan(11, 55, .72, '255,205,120'); light += 1; bangSmoke(12); });
-    at(T_BANG + 3, () => { root.classList.add('is-title'); confettiOn = true; });
-    let tt = T_BANG + 1.4;
-    while (tt < T_BANG + 8.5) {
-      const time = tt;
-      at(time, () => launch(W * rand(.1, .9), H * rand(.12, .36), pick(['peony', 'peony', 'willow', 'ring', 'crackle']), pick(COLORS)));
-      tt += rand(.25, .55);
-    }
-    for (let i = 0; i < 12; i++) {
-      at(T_BANG + 8.6 + i * .09, () => launch(W * (.12 + .76 * i / 11), H * rand(.12, .3), i % 3 === 0 ? 'crackle' : (i % 3 === 1 ? 'willow' : 'peony'), pick(COLORS)));
-    }
-    at(T_BANG + 12, () => { confettiOn = false; bengal = 0; });
+    at(T_BANG + 2.5, () => root.classList.add('is-title'));
+    at(T_BANG + 6, () => { bengal = 0; });
     e.sort((a, b) => a.time - b.time);
     return e;
   }
@@ -337,7 +265,7 @@
       for (let s = 0; s < steps; s++) {
         const f = s / steps;
         spark(c.x + c.vx * dt * f, c.y + c.vy * dt * f, rand(-1, 1) * H * .012, rand(-1, 1) * H * .012,
-          rand(.8, 1.5), Math.random() < .2 ? '255,205,215' : c.col, rand(1.2, 2.2) * u, 2.5, .1, 0);
+          rand(1.2, 2.2), Math.random() < .2 ? '255,205,215' : c.col, rand(1.2, 2.2) * u, 2.5, .1, 0);
       }
       c.x += c.vx * dt; c.y += c.vy * dt; c.life -= dt;
       if (c.life <= 0) comets.splice(i, 1);
@@ -387,7 +315,8 @@
   // ---------- Zeichnen ----------
   function drawFx(dt) {
     fctx.globalCompositeOperation = 'destination-out';
-    fctx.fillStyle = `rgba(0,0,0,${1 - Math.exp(-dt * 7)})`;
+    if (!sparks.length && !comets.length) { fctx.clearRect(0, 0, W, H); return; }
+    fctx.fillStyle = `rgba(0,0,0,${Math.max(.08, 1 - Math.exp(-dt * 4))})`;
     fctx.fillRect(0, 0, W, H);
     fctx.globalCompositeOperation = 'lighter';
     for (const p of sparks) {
@@ -429,13 +358,12 @@
     for (let i = 0; i <= 8; i++) ctx.lineTo(fx0 + fw * i / 8, fy0 + Math.sin(t * 3 + i * .7) * h * .25 * i / 8);
     for (let i = 8; i >= 0; i--) ctx.lineTo(fx0 + fw * i / 8, fy0 + fh + Math.sin(t * 3 + i * .7) * h * .25 * i / 8);
     ctx.closePath(); ctx.fill();
-    // Emblem (Platzhalter): goldener Rand + Scheibe – durch eigenes Wappen ersetzbar
-    const ey = fy0 + fh * .5 + Math.sin(t * 3 + 2.8) * h * .12;
-    ctx.strokeStyle = '#f5c400'; ctx.lineWidth = 1.4 * u;
-    ctx.strokeRect(fx0 + fw * .1, ey - fh * .38, fw * .8, fh * .76);
-    ctx.fillStyle = '#f5c400';
-    ctx.beginPath(); ctx.arc(fx0 + fw * .5, ey, fh * .2, 0, 6.283); ctx.fill();
-    ctx.strokeStyle = '#15151c'; ctx.lineWidth = 2 * u;
+    // Zunft-Logo auf der Fahne (falls CONFIG.flagLogo gesetzt)
+    if (logo && logo.complete && logo.naturalWidth) {
+      const lh = fh * .8, lw = lh * logo.naturalWidth / logo.naturalHeight;
+      const ey = fy0 + fh * .5 + Math.sin(t * 3 + 2.8) * h * .12;
+      ctx.drawImage(logo, fx0 + fw / 2 - lw / 2, ey - lh / 2, lw, lh);
+    }
 
     // Leute an Bord
     const R = rng(5), cols = ['#b3122a', '#d9a400', '#1a1a22', '#c0392b', '#e0b000', '#22222c'];
@@ -546,7 +474,7 @@
   function staticFrame() {
     // Reduzierte Bewegung: ein ruhiges Standbild kurz nach dem Urknall
     reset();
-    for (let i = 0; i < 6.2 * 60; i++) { update(1 / 60); drawFx(1 / 60); }
+    for (let i = 0; i < 6.4 * 60; i++) { update(1 / 60); drawFx(1 / 60); }
     render(1 / 60);
     root.classList.add('is-bang', 'is-title');
   }
