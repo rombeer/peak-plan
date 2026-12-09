@@ -56,6 +56,7 @@
   const clockEl = root.querySelector('.uk-clock span');
   const fx = document.createElement('canvas'), fctx = fx.getContext('2d');
   const back = document.createElement('canvas'), front = document.createElement('canvas');
+  const bloom = document.createElement('canvas'), bctx = bloom.getContext('2d');
   const logo = CONFIG.flagLogo ? Object.assign(new Image(), { src: CONFIG.flagLogo }) : null;
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -107,8 +108,9 @@
     u = Math.min(W, H) / 500;
     g = H * 0.6;
     horizon = H * 0.70;
-    const bw = Math.min(W * 0.2, H * 0.3);
-    boat = { x: W * 0.5, y: H * 0.835, w: bw, h: bw * 0.15 };
+    const bw = Math.min(W * 0.14, H * 0.2);
+    boat = { x: W * 0.5, y: H * 0.87, w: bw, h: bw * 0.15 };
+    bloom.width = Math.ceil(W / 4); bloom.height = Math.ceil(H / 4);
     drawBack(); drawFront();
   }
 
@@ -175,18 +177,22 @@
   }
 
   // ---------- Effekte ----------
-  function spark(x, y, vx, vy, life, col, size, drag, grav, flick) {
-    if (sparks.length > 6000) return;
-    sparks.push({ x, y, vx, vy, life, max: life, col, size, drag, grav, flick });
+  function spark(x, y, vx, vy, life, col, size, drag, grav, flick, amp) {
+    if (sparks.length > 16000) return;
+    sparks.push({ x, y, vx, vy, life, max: life, col, size, drag, grav, flick, amp: amp == null ? 1 : amp });
   }
 
-  function fan(n, spread, speed, col) {
-    const ox = boat.x, oy = boat.y - boat.h * 3;
-    for (let i = 0; i < n; i++) {
-      const a = (-spread + 2 * spread * i / (n - 1)) * Math.PI / 180 + rand(-.02, .02);
-      const v = H * speed * (.82 + .18 * Math.cos(a)) * rand(.95, 1.05);
-      comets.push({ x: ox + rand(-.3, .3) * boat.w, y: oy, vx: Math.sin(a) * v, vy: -Math.cos(a) * v, life: rand(1.7, 2.0), col });
-    }
+  // Fächer nach Originalfoto: [Winkel ab Senkrechte in Grad, Länge in Bildhöhen]
+  const FAN = [[-68,.65],[-62,.65],[-48.5,.66],[-45,.61],[-42,.70],[-33,.69],[-23.5,.68],[-13,.73],[-4,.65],
+               [3.5,.66],[11,.77],[20,.78],[31.5,.77],[37.5,.72],[45.5,.70],[49,.76],[62.5,.79]];
+  function fan(col) {
+    const ox = boat.x, oy = boat.y - boat.h * 3.2;
+    const k = oy / (H * .83) * Math.min(1, W / (1.25 * H));
+    FAN.forEach(([deg, len]) => {
+      const a = (deg + rand(-1.5, 1.5)) * Math.PI / 180;
+      comets.push({ ox: ox + rand(-6, 6) * u, oy, dx: Math.sin(a), dy: -Math.cos(a), L: len * H * k * rand(.97, 1.03),
+        T1: rand(.85, 1.05), age: 0, p: 0, col });
+    });
   }
 
   function launch(x, burstY, type, col) {
@@ -226,7 +232,7 @@
     const at = (time, fn) => e.push({ time, fn });
     at(T_BANG, () => {
       root.classList.add('is-bang');
-      fan(17, 76, 1.02, '255,246,236');
+      fan('255,248,240');
       flash = reduce ? 0 : 1; shake = reduce ? 0 : .6; light = 3; bengal = 1;
       bangSmoke(30);
     });
@@ -259,16 +265,19 @@
 
     for (let i = comets.length - 1; i >= 0; i--) {
       const c = comets[i];
-      const k = Math.exp(-.9 * dt);
-      c.vx *= k; c.vy *= k; c.vy += g * .06 * dt;
-      const steps = Math.max(1, Math.round(dt * 420));
-      for (let s = 0; s < steps; s++) {
-        const f = s / steps;
-        spark(c.x + c.vx * dt * f, c.y + c.vy * dt * f, rand(-1, 1) * H * .012, rand(-1, 1) * H * .012,
-          rand(1.2, 2.2), Math.random() < .2 ? '255,205,215' : c.col, rand(1.2, 2.2) * u, 2.5, .1, 0);
+      c.age += dt;
+      const f = Math.min(1, c.age / c.T1), p = 1 - Math.pow(1 - f, 2.2);
+      const n = Math.ceil((p - c.p) * c.L / (.4 * u));
+      for (let s = 1; s <= n; s++) {
+        const q = c.p + (p - c.p) * s / n;           // Fortschritt entlang des Strahls 0..1
+        const d = q * c.L, spread = u * (.4 + 6 * Math.pow(q, 1.6)) * (Math.random() + Math.random() - 1);
+        const x = c.ox + c.dx * d - c.dy * spread, y = c.oy + c.dy * d + c.dx * spread;
+        const v = H * .015 * Math.random();
+        spark(x, y, c.dx * v + rand(-1, 1) * H * .004, c.dy * v + rand(-1, 1) * H * .004, rand(1.7, 2.3) * (.7 + .5 * q),
+          Math.random() < .22 ? '255,200,225' : c.col, u * (1.2 + 2.8 * q), 1.5, .04, 0, .3 + .9 * Math.pow(q, 1.1));
       }
-      c.x += c.vx * dt; c.y += c.vy * dt; c.life -= dt;
-      if (c.life <= 0) comets.splice(i, 1);
+      c.p = p;
+      if (c.age > c.T1 + .45) comets.splice(i, 1);
     }
 
     for (let i = rockets.length - 1; i >= 0; i--) {
@@ -314,19 +323,28 @@
 
   // ---------- Zeichnen ----------
   function drawFx(dt) {
-    fctx.globalCompositeOperation = 'destination-out';
-    if (!sparks.length && !comets.length) { fctx.clearRect(0, 0, W, H); return; }
-    fctx.fillStyle = `rgba(0,0,0,${Math.max(.08, 1 - Math.exp(-dt * 4))})`;
-    fctx.fillRect(0, 0, W, H);
+    fctx.clearRect(0, 0, W, H);
     fctx.globalCompositeOperation = 'lighter';
+    let col = '';
     for (const p of sparks) {
       if (p.flick && Math.random() < .45) continue;
       const a = p.life / p.max;
-      fctx.fillStyle = `rgba(${p.col},${a})`;
+      if (p.col !== col) { col = p.col; fctx.fillStyle = `rgb(${col})`; }
+      fctx.globalAlpha = Math.min(1, a * p.amp);
       const s = p.size * (.6 + .4 * a);
       fctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
     }
-    for (const c of comets) { const s = 16 * u; fctx.drawImage(glow(c.col), c.x - s / 2, c.y - s / 2, s, s); }
+    fctx.globalAlpha = 1;
+    // Kometenköpfe: länglich leuchtend in Flugrichtung
+    for (const c of comets) {
+      const p = c.p, hx = c.ox + c.dx * p * c.L, hy = c.oy + c.dy * p * c.L;
+      const fade = c.age < c.T1 ? 1 : Math.max(0, 1 - (c.age - c.T1) / .45);
+      fctx.globalAlpha = fade;
+      [[0, 30], [7, 24], [15, 18], [25, 13], [38, 9], [52, 6]].forEach(([back, sz]) => {
+        const s = sz * u; fctx.drawImage(glow(c.col), hx - c.dx * back * u - s / 2, hy - c.dy * back * u - s / 2, s, s);
+      });
+    }
+    fctx.globalAlpha = 1;
     for (const r of rockets) { const s = 10 * u; fctx.drawImage(glow('255,200,140'), r.x - s / 2, r.y - s / 2, s, s); }
   }
 
@@ -336,10 +354,14 @@
     const glowA = .35 + .15 * Math.sin(t * 17) * Math.sin(t * 7);
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = glowA;
-    ctx.drawImage(glow('255,140,60'), x - w * .7, y - w * .35, w * 1.4, w * .7);
+    ctx.drawImage(glow('255,140,60'), x - w * .6, y - w * .2, w * 1.2, w * .4);
+    const yw = boat.y + boat.h * .7;
+    [x - w * .36, x + w * .36].forEach(tx => ctx.drawImage(glow('255,170,70'), tx - 4 * u, yw, 8 * u, w * .45));
     if (bengal) {
       ctx.globalAlpha = .55 + .2 * Math.random();
-      ctx.drawImage(glow('255,50,120'), x - w * .55, y - w * .55, w * 1.1, w * .9);
+      ctx.drawImage(glow('255,50,120'), x - w * .5, y - w * .45, w, w * .6);
+      ctx.globalAlpha *= .6;
+      ctx.drawImage(glow('255,50,120'), x - w * .25, yw - boat.h, w * .5, w * .8);
     }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
 
@@ -410,13 +432,26 @@
     // Feuerwerk
     ctx.globalCompositeOperation = 'lighter';
     ctx.drawImage(fx, 0, 0);
-    // Spiegelung im See
-    ctx.save();
-    ctx.beginPath(); ctx.rect(0, horizon, W, H - horizon); ctx.clip();
-    ctx.globalAlpha = .3;
-    ctx.translate(0, 2 * horizon); ctx.scale(1, -1);
-    ctx.drawImage(fx, 0, 0);
-    ctx.restore();
+    bctx.clearRect(0, 0, bloom.width, bloom.height);
+    bctx.filter = 'blur(3px)';
+    bctx.drawImage(fx, 0, 0, bloom.width, bloom.height);
+    bctx.filter = 'none';
+    ctx.globalAlpha = 1;
+    ctx.drawImage(bloom, 0, 0, W, H);
+    ctx.globalAlpha = .5;
+    ctx.drawImage(bloom, 0, 0, W, H);
+    ctx.globalAlpha = 1;
+    // Spiegelung im See: gespiegelt an der Wasserlinie des Nauens, in Wellen zerlegt
+    const yw = boat.y + boat.h * .7, step = Math.max(1, Math.round(1.5 * u));
+    for (let y = yw; y < H; y += step) {
+      const sy = 2 * yw - y - step;
+      if (sy < 0) break;
+      const d = (y - yw) / (H - yw);
+      const off = Math.sin(y / u * .35 + t * 3) * u * (1 + 5 * d) + Math.sin(y / u * .09 - t * 1.7) * u * 4 * d;
+      ctx.globalAlpha = .3 * (1 - .5 * d) * (.75 + .25 * Math.sin(y / u * 1.3 + t * 5));
+      ctx.drawImage(fx, 0, sy, W, step, off, y, W, step);
+    }
+    ctx.globalAlpha = 1;
     // Glitzern auf dem Wasser
     const sh = 25 + Math.min(60, light * 20);
     for (let i = 0; i < sh; i++) {
